@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lights Out — arcade</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<style>
+  .board{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;max-width:340px;margin:0 auto}
+  .lamp{aspect-ratio:1;border-radius:10px;border:1px solid var(--surface2);background:var(--surface);cursor:pointer;padding:0}
+  .lamp.on{background:var(--yellow);box-shadow:0 0 18px rgba(249,226,175,.55)}
+  .msg{text-align:center;font-family:var(--mono);min-height:22px;margin-top:14px;color:var(--yellow)}
+</style>
+</head>
+<body><main class="wrap">
+  <a class="back" href="../../">← ~/arcade</a>
+  <h1><span class="prompt">$</span> lights_out</h1>
+  <p class="lede">Tap a tile to toggle it and its neighbours. Turn every light off. Scrambles are always solvable by construction.</p>
+  <div class="panel">
+    <div class="rowbar">
+      <button class="btn primary" id="newBtn">new puzzle</button>
+      <span class="stat">moves <b id="moves">0</b></span>
+      <span class="stat">best <b id="best">—</b></span>
+    </div>
+    <div class="board" id="board"></div>
+    <p class="msg" id="msg"></p>
+  </div>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const N=5;
+let state=[], moves=0, won=false;
+function toggle(i){
+  const x=i%N, y=(i/N)|0;
+  for(const [dx,dy] of [[0,0],[1,0],[-1,0],[0,1],[0,-1]]){
+    const nx=x+dx, ny=y+dy;
+    if(nx>=0&&ny>=0&&nx<N&&ny<N) state[ny*N+nx]^=1;
+  }
+}
+function render(){
+  const b=$("board"); b.innerHTML="";
+  state.forEach((on,i)=>{
+    const btn=document.createElement("button");
+    btn.className="lamp"+(on?" on":"");
+    btn.setAttribute("aria-label","lamp "+(i+1)+(on?" on":" off"));
+    btn.onclick=()=>{
+      if(won) return;
+      toggle(i); moves++; $("moves").textContent=moves; render();
+      if(state.every(v=>v===0)){
+        won=true; $("msg").textContent="all dark in "+moves+" moves.";
+        const prev=+(localStorage.getItem("lightsout-best")||0);
+        if(!prev||moves<prev){ localStorage.setItem("lightsout-best",moves); $("best").textContent=moves; }
+      }
+    };
+    b.appendChild(btn);
+  });
+}
+function newGame(){
+  state=Array(N*N).fill(0); moves=0; won=false;
+  $("moves").textContent="0"; $("msg").textContent="";
+  const presses=6+((Math.random()*8)|0);
+  for(let k=0;k<presses;k++) toggle((Math.random()*N*N)|0); // solvable by construction
+  if(state.every(v=>v===0)) toggle(12);
+  render();
+}
+$("newBtn").onclick=newGame;
+const best=localStorage.getItem("lightsout-best");
+if(best) $("best").textContent=best;
+newGame();
+</script>
+</body>
+</html>

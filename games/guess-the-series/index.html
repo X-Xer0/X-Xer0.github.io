@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guess the Series — arcade</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<style>
+  .stage{display:grid;grid-template-columns:200px 1fr;gap:22px;align-items:start}
+  @media (max-width:620px){.stage{grid-template-columns:1fr} .coverwrap{margin:0 auto}}
+  .coverwrap{width:200px}
+  #cover{width:200px;height:285px;object-fit:cover;border-radius:10px;border:1px solid var(--surface2);filter:blur(22px) saturate(1.2);transition:filter .5s}
+  #cover.sharp{filter:none}
+  .hints{font-family:var(--mono);font-size:13px;color:var(--sub);line-height:1.9;min-height:120px}
+  .hints .k{color:var(--blue)}
+  #guessRow{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+  #guessInput{flex:1;min-width:200px;font-family:var(--mono);font-size:15px;padding:10px 12px;border-radius:8px;
+    border:1px solid var(--surface2);background:var(--base);color:var(--text)}
+  .msg{font-family:var(--mono);min-height:22px;margin-top:10px;color:var(--yellow)}
+</style>
+</head>
+<body><main class="wrap">
+  <a class="back" href="../../">← ~/arcade</a>
+  <h1><span class="prompt">$</span> guess_the_series</h1>
+  <p class="lede">A heavily blurred anime cover. You have 5 guesses — each miss sharpens the image and unlocks a hint. Streak is kept in your browser.</p>
+  <div class="panel">
+    <div class="rowbar">
+      <span class="stat">streak <b id="streak">0</b></span>
+      <span class="stat">best <b id="best">0</b></span>
+      <span class="stat">round score <b id="score">0</b></span>
+      <button class="btn primary" id="nextBtn" style="margin-left:auto">next series</button>
+    </div>
+    <div class="stage">
+      <div class="coverwrap"><img id="cover" alt="Blurred anime cover to guess"></div>
+      <div>
+        <div class="hints" id="hints"></div>
+        <form id="guessRow">
+          <input id="guessInput" list="titles" autocomplete="off" placeholder="type the title…" aria-label="Your guess">
+          <datalist id="titles"></datalist>
+          <button class="btn primary" type="submit">guess</button>
+        </form>
+        <p class="msg" id="msg"></p>
+      </div>
+    </div>
+  </div>
+  <p class="lede" style="margin-top:16px;font-size:13px">Covers and metadata from AniList. English and romaji titles both count.</p>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+let series=[], current=null, guessesLeft=5, streak=+(localStorage.getItem("guess-streak")||0), over=false;
+const BLUR=[22,15,9,4,1];
+function norm(s){ return s.toLowerCase().replace(/[^a-z0-9]/g,""); }
+function renderHints(){
+  const m=current, left=5-guessesLeft, h=[];
+  if(left>=1) h.push(`<span class="k">year:</span> ${m.year||"?"}`);
+  if(left>=2) h.push(`<span class="k">genres:</span> ${(m.genres||[]).join(", ")||"?"}`);
+  if(left>=3) h.push(`<span class="k">episodes:</span> ${m.episodes||"ongoing"}`);
+  if(left>=4) h.push(`<span class="k">score:</span> ${m.score? (m.score/10).toFixed(1):"?"} / 10`);
+  h.push(`<span class="k">guesses left:</span> ${guessesLeft}`);
+  $("hints").innerHTML=h.join("<br>");
+}
+function newRound(){
+  if(!series.length) return;
+  current=series[(Math.random()*series.length)|0];
+  guessesLeft=5; over=false;
+  const img=$("cover"); img.src=current.cover; img.classList.remove("sharp");
+  img.style.filter=`blur(${BLUR[0]}px) saturate(1.2)`;
+  $("guessInput").value=""; $("msg").textContent=""; $("score").textContent="0";
+  renderHints();
+}
+function endRound(won){
+  over=true;
+  $("cover").classList.add("sharp"); $("cover").style.filter="none";
+  if(won){
+    streak++; localStorage.setItem("guess-streak",streak);
+    const score=guessesLeft*20+100;
+    $("score").textContent=score;
+    $("msg").textContent="correct — "+current.title+"! streak "+streak;
+  } else {
+    streak=0; localStorage.setItem("guess-streak",0);
+    $("msg").textContent="out of guesses — it was "+current.title+".";
+  }
+  $("streak").textContent=streak;
+  $("best").textContent=Math.max(streak,+(localStorage.getItem("guess-best")||0));
+  if(streak>+(localStorage.getItem("guess-best")||0)) localStorage.setItem("guess-best",streak);
+}
+$("guessRow").addEventListener("submit",e=>{
+  e.preventDefault(); if(!current||over) return;
+  const g=norm($("guessInput").value);
+  if(!g) return;
+  const ok = g===norm(current.title)||g===norm(current.romaji)||norm(current.title).includes(g)&&g.length>4&&norm(current.title).startsWith(g.slice(0,6));
+  if(ok){ endRound(true); return; }
+  guessesLeft--;
+  if(guessesLeft<=0){ endRound(false); return; }
+  $("cover").style.filter=`blur(${BLUR[5-guessesLeft]}px) saturate(1.2)`;
+  $("msg").textContent="nope — "+guessesLeft+" "+(guessesLeft===1?"guess":"guesses")+" left";
+  $("guessInput").value=""; renderHints();
+});
+$("nextBtn").onclick=newRound;
+$("streak").textContent=streak;
+$("best").textContent=localStorage.getItem("guess-best")||0;
+fetch("../../assets/series.json").then(r=>r.json()).then(data=>{
+  series=data;
+  const dl=$("titles");
+  series.forEach(s=>{ const o=document.createElement("option"); o.value=s.title; dl.appendChild(o); });
+  newRound();
+}).catch(()=>{ $("msg").textContent="could not load series data."; });
+</script>
+</body>
+</html>

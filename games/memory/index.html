@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Memory Matrix — arcade</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<style>
+  .board{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;max-width:380px;margin:0 auto}
+  .tile{aspect-ratio:1;border-radius:10px;border:1px solid var(--surface2);background:var(--surface);
+    color:var(--text);font-family:var(--mono);font-size:20px;font-weight:700;cursor:pointer}
+  .tile.flash{background:var(--mauve);color:#11111b}
+  .tile.ok{background:var(--green);color:#11111b}
+  .tile.bad{background:var(--red);color:#11111b}
+  .tile:disabled{cursor:default;opacity:.85}
+  .msg{text-align:center;font-family:var(--mono);min-height:22px;margin-top:14px;color:var(--yellow)}
+</style>
+</head>
+<body><main class="wrap">
+  <a class="back" href="../../">← ~/arcade</a>
+  <h1><span class="prompt">$</span> memory_matrix</h1>
+  <p class="lede">Tiles flash in sequence — then click them back in the same order. Each round adds one. How deep can you go? Best level is kept in your browser.</p>
+  <div class="panel">
+    <div class="rowbar">
+      <button class="btn primary" id="startBtn">start</button>
+      <span class="stat">level <b id="level">0</b></span>
+      <span class="stat">best <b id="best">0</b></span>
+      <span class="stat" id="progress"></span>
+    </div>
+    <div class="board" id="board"></div>
+    <p class="msg" id="msg">press start</p>
+  </div>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const CELLS=15;
+let seq=[], pos=0, accepting=false, level=0;
+const board=$("board");
+const tiles=[];
+for(let i=0;i<CELLS;i++){
+  const b=document.createElement("button"); b.className="tile"; b.disabled=true;
+  b.dataset.i=i; b.setAttribute("aria-label","tile "+(i+1));
+  b.onclick=()=>pick(i);
+  board.appendChild(b); tiles.push(b);
+}
+function sleep(ms){ return new Promise(r=>setTimeout(r,ms)); }
+function fmt(n){ return n; }
+async function play(){
+  accepting=false; tiles.forEach(t=>{ t.disabled=true; t.classList.remove("ok","bad"); t.textContent=""; });
+  $("msg").textContent="watch…";
+  for(const idx of seq){
+    tiles[idx].classList.add("flash"); tiles[idx].textContent=fmt(idx+1);
+    await sleep(620);
+    tiles[idx].classList.remove("flash"); tiles[idx].textContent="";
+    await sleep(240);
+  }
+  tiles.forEach(t=>t.disabled=false);
+  accepting=true; $("msg").textContent="your turn"; pos=0; updateProgress();
+}
+function updateProgress(){ $("progress").textContent = accepting? (pos+" / "+seq.length):""; }
+async function next(){
+  level++; seq.push((Math.random()*CELLS)|0);
+  // avoid immediate repeat being free
+  if(seq.length>1 && seq[seq.length-1]===seq[seq.length-2]) seq[seq.length-1]=(seq[seq.length-1]+1+(Math.random()*3|0))%CELLS;
+  $("level").textContent=level;
+  const prev=+(localStorage.getItem("memory-best")||0);
+  if(level>prev) localStorage.setItem("memory-best",level);
+  $("best").textContent=Math.max(level,prev);
+  await play();
+}
+function pick(i){
+  if(!accepting) return;
+  const t=tiles[i];
+  if(i===seq[pos]){
+    t.classList.add("ok"); t.textContent=fmt(i+1); pos++; updateProgress();
+    if(pos===seq.length){ accepting=false; $("msg").textContent="level clear!"; setTimeout(next,650); }
+  } else {
+    accepting=false; t.classList.add("bad"); t.textContent=fmt(i+1);
+    $("msg").textContent="wrong tile — you cleared level "+level+". press start to retry.";
+    tiles.forEach(x=>x.disabled=true);
+  }
+}
+$("startBtn").onclick=()=>{ seq=[]; level=0; $("level").textContent="0"; next(); };
+$("best").textContent=localStorage.getItem("memory-best")||0;
+</script>
+</body>
+</html>

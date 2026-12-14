@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reaction Rush — arcade</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<style>
+  #pad{height:300px;border-radius:12px;display:grid;place-items:center;cursor:pointer;user-select:none;
+    font-family:var(--mono);font-size:22px;text-align:center;padding:20px;transition:background .12s}
+  #pad.idle{background:var(--surface);color:var(--text)}
+  #pad.wait{background:var(--red);color:#11111b}
+  #pad.go{background:var(--green);color:#11111b}
+  #pad.done{background:var(--surface);color:var(--yellow)}
+  .attempts{display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap}
+  .attempts span{font-family:var(--mono);font-size:13px;background:var(--surface);border-radius:6px;padding:5px 10px}
+</style>
+</head>
+<body><main class="wrap">
+  <a class="back" href="../../">← ~/arcade</a>
+  <h1><span class="prompt">$</span> reaction_rush</h1>
+  <p class="lede">Wait for green, then click as fast as you can. Five trials, average counts. Best average is kept in your browser.</p>
+  <div class="panel">
+    <div id="pad" class="idle" tabindex="0" role="button" aria-label="Reaction test pad">click to start</div>
+    <div class="attempts" id="attempts"></div>
+    <p class="stat" style="text-align:center;margin-top:14px">average <b id="avg">—</b> · best average <b id="bestAvg">—</b></p>
+  </div>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const pad=$("pad");
+let state="idle", t0=0, timer=null, times=[];
+function renderAttempts(){
+  $("attempts").innerHTML=times.map(t=>`<span>${t} ms</span>`).join("");
+  if(times.length){
+    const avg=Math.round(times.reduce((a,b)=>a+b,0)/times.length);
+    $("avg").textContent=avg+" ms";
+    if(times.length===5){
+      const prev=+(localStorage.getItem("reaction-best")||0);
+      if(!prev||avg<prev) localStorage.setItem("reaction-best",avg);
+      $("bestAvg").textContent=localStorage.getItem("reaction-best")+" ms";
+    }
+  }
+}
+function arm(){
+  state="wait"; pad.className="wait"; pad.textContent="wait for green…";
+  clearTimeout(timer);
+  timer=setTimeout(()=>{ state="go"; pad.className="go"; pad.textContent="CLICK!"; t0=performance.now(); }, 1200+Math.random()*2800);
+}
+pad.onclick=()=>{
+  if(state==="idle"||state==="done"){ if(state==="done"&&times.length>=5) times=[]; renderAttempts(); arm(); }
+  else if(state==="wait"){ clearTimeout(timer); state="idle"; pad.className="idle"; pad.textContent="too soon! click to retry"; }
+  else if(state==="go"){
+    const ms=Math.round(performance.now()-t0); times.push(ms); renderAttempts();
+    if(times.length>=5){ state="done"; pad.className="done"; pad.textContent=times[times.length-1]+" ms — set complete. click to run again"; }
+    else { state="idle"; pad.className="idle"; pad.textContent=ms+" ms. click for trial "+(times.length+1)+" of 5"; }
+  }
+};
+pad.onkeydown=e=>{ if(e.key===" "||e.key==="Enter"){ e.preventDefault(); pad.onclick(); } };
+const best=localStorage.getItem("reaction-best");
+if(best) $("bestAvg").textContent=best+" ms";
+</script>
+</body>
+</html>
